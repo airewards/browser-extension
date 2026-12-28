@@ -180,6 +180,7 @@ async function trySend(
         provider: item.provider,
         platform: item.provider.toLowerCase() as Lowercase<typeof item.provider>,
         conversation_id: item.conversationId,
+        clientVersion: chrome.runtime.getManifest().version,
       },
     });
 
@@ -267,7 +268,11 @@ async function registerDevice(): Promise<boolean> {
   try {
     const fingerprint = await getOrCreateDeviceFingerprint();
     const response = await sdk.v1.devices.register.$post({
-      json: { type: 'BROWSER_EXTENSION', fingerprint },
+      json: {
+        type: 'BROWSER_EXTENSION',
+        fingerprint,
+        clientVersion: chrome.runtime.getManifest().version,
+      },
     });
 
     return response.status === 200 || response.status === 201;

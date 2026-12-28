@@ -11,6 +11,9 @@ import type { QueuedImpression, SentImpressionEntry } from './types';
 const storageData: Record<string, unknown> = {};
 
 const chromeMock = {
+  runtime: {
+    getManifest: vi.fn(() => ({ version: '9.9.9' })),
+  },
   storage: {
     local: {
       get: vi.fn(async (key: string) => ({ [key]: storageData[key] })),
@@ -228,6 +231,7 @@ describe('ImpressionService', () => {
         provider: 'CHATGPT',
         platform: 'chatgpt',
         conversation_id: '/c/test',
+        clientVersion: '9.9.9',
       }),
     });
     expect(mockHeartbeat).toHaveBeenCalledTimes(4);
@@ -236,6 +240,7 @@ describe('ImpressionService', () => {
       json: {
         type: 'BROWSER_EXTENSION',
         fingerprint: expect.stringMatching(/^browser-extension:/),
+        clientVersion: '9.9.9',
       },
     });
     expect(storageData.deviceFingerprint).toEqual(expect.stringMatching(/^browser-extension:/));
@@ -274,7 +279,11 @@ describe('ImpressionService', () => {
     await service.record(impressionInput('ad-1', 'anchor-1', 1));
 
     expect(mockRegisterDevice).toHaveBeenCalledWith({
-      json: { type: 'BROWSER_EXTENSION', fingerprint: 'browser-extension:existing' },
+      json: {
+        type: 'BROWSER_EXTENSION',
+        fingerprint: 'browser-extension:existing',
+        clientVersion: '9.9.9',
+      },
     });
     expect(mockPost).toHaveBeenCalledTimes(1);
   });
