@@ -21,6 +21,7 @@ export interface Wallet {
 export interface RuntimeTimingConfig {
   readonly visibilityMs: number;
   readonly cooldownMs: number;
+  readonly idleTimeoutMs?: number;
   readonly rotationIntervalMs: number;
   readonly version: string;
   readonly cacheTtlMs: number;

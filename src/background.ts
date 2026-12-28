@@ -99,6 +99,8 @@ function isRuntimeTimingConfig(value: unknown): value is RuntimeTimingConfig {
     (timing.visibilityMs ?? 0) > 0 &&
     Number.isInteger(timing.cooldownMs) &&
     (timing.cooldownMs ?? 0) > 0 &&
+    (timing.idleTimeoutMs === undefined ||
+      (Number.isInteger(timing.idleTimeoutMs) && (timing.idleTimeoutMs ?? 0) > 0)) &&
     Number.isInteger(timing.rotationIntervalMs) &&
     (timing.rotationIntervalMs ?? 0) > 0 &&
     typeof timing.version === 'string' &&
@@ -478,7 +480,7 @@ const clickService = createClickService({ apiBaseUrl: config.apiBaseUrl });
  */
 const renderController = createRenderController(sponsoredProvider, clickService, {
   getImpressionDurationMs: () => runtimeTimingConfig?.visibilityMs ?? 0,
-  getAttentionIdleTimeoutMs: () => runtimeTimingConfig?.cooldownMs,
+  getAttentionIdleTimeoutMs: () => runtimeTimingConfig?.idleTimeoutMs ?? 300_000,
   onDiagnosticEvent(event) {
     if (!config.diagnosticsEnabled) {
       return;
