@@ -38,6 +38,7 @@ const shared = vi.hoisted(() => {
     impressionRecord: vi.fn(),
     impressionFlush: vi.fn(),
     impressionSweep: vi.fn(),
+    impressionAttention: vi.fn(),
     placementPlan: vi.fn(() => placement),
     placement,
     sessionStorage: {} as Record<string, unknown>,
@@ -100,6 +101,7 @@ vi.mock('./impression', () => ({
     record: shared.impressionRecord,
     flush: shared.impressionFlush,
     sweep: shared.impressionSweep,
+    setAttention: shared.impressionAttention,
   })),
 }));
 

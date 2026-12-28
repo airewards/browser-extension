@@ -70,6 +70,8 @@ export interface ImpressionService {
    * the periodic alarm so storage never grows without bound. Never throws.
    */
   sweep(): Promise<void>;
+  /** Wake the pending heartbeat loop when page attention changes. */
+  setAttention(tabId: number, active: boolean): void;
 }
 
 export interface RecordImpressionInput {
@@ -161,6 +163,8 @@ async function tabCanRecord(tabId: number): Promise<boolean> {
 async function trySend(
   item: QueuedImpression,
   ensureDeviceRegistered: () => Promise<boolean>,
+  getAttention: (tabId: number) => boolean | undefined,
+  waitForHeartbeat: (tabId: number, delayMs: number) => Promise<void>,
 ): Promise<string | null> {
   let challengeIssued = false;
   try {
@@ -183,7 +187,8 @@ async function trySend(
       challengeIssued = true;
       const envelope = await response.json();
       const impressionId = envelope.data.impression_id;
-      const challenge = envelope.data.challenge;
+      let challenge = envelope.data.challenge;
+      const expiresAt = Date.parse(envelope.data.expires_at);
       const intervalMs = Math.min(
         2_500,
         Math.max(1_000, envelope.data.heartbeat_interval_ms ?? 2_000),
@@ -192,17 +197,21 @@ async function trySend(
         item.durationMs,
         envelope.data.minimum_visible_ms ?? item.durationMs,
       );
-      const maxHeartbeats = Math.max(4, Math.ceil(targetVisibleMs / intervalMs) + 1);
-      let firstVisibleAt: number | null = null;
+      let visibleMs = 0;
+      let lastVisibleHeartbeatAt: number | undefined;
       let lastRequestMs = 0;
-      for (let sequence = 0; sequence < maxHeartbeats; sequence += 1) {
+      let sequence = 0;
+      while (Date.now() < expiresAt && visibleMs < targetVisibleMs) {
         if (sequence > 0) {
           // Pace by wall-clock interval so high Worker/DB RTT doesn't double the
           // total viewing time, while staying safely above the 750ms server floor.
           const sleepMs = Math.max(900, intervalMs - lastRequestMs);
-          await new Promise((resolve) => setTimeout(resolve, sleepMs));
+          if (item.tabId !== undefined) await waitForHeartbeat(item.tabId, sleepMs);
+          else await new Promise((resolve) => setTimeout(resolve, sleepMs));
         }
-        const visible = item.tabId === undefined ? true : await tabCanRecord(item.tabId);
+        const visible = item.tabId === undefined
+          ? true
+          : (await tabCanRecord(item.tabId)) && getAttention(item.tabId) !== false;
         const reqStartedAt = Date.now();
         const heartbeat = await sdk.v2.impressions[':impressionId'].heartbeats.$post({
           param: { impressionId },
@@ -214,17 +223,22 @@ async function trySend(
         });
         lastRequestMs = Date.now() - reqStartedAt;
         if (heartbeat.status !== 200) throw new Error(`non_retryable:${heartbeat.status}`);
+        const heartbeatBody = await heartbeat.json();
+        if (
+          typeof heartbeatBody === 'object' && heartbeatBody !== null &&
+          'data' in heartbeatBody && typeof heartbeatBody.data === 'object' &&
+          heartbeatBody.data !== null && 'challenge' in heartbeatBody.data &&
+          typeof heartbeatBody.data.challenge === 'string'
+        ) challenge = heartbeatBody.data.challenge;
         if (visible) {
-          firstVisibleAt ??= reqStartedAt;
-          if (sequence >= 1 && Date.now() - firstVisibleAt >= targetVisibleMs + 500) {
-            break;
-          }
+          if (lastVisibleHeartbeatAt !== undefined) visibleMs += Math.min(intervalMs, reqStartedAt - lastVisibleHeartbeatAt);
+          lastVisibleHeartbeatAt = reqStartedAt;
         } else {
-          // User switched away mid-challenge; stop burning heartbeats on a
-          // broken visibility segment.
-          throw new Error('non_retryable:visibility_lost');
+          lastVisibleHeartbeatAt = undefined;
         }
+        sequence += 1;
       }
+      if (visibleMs < targetVisibleMs) throw new Error('non_retryable:evidence_incomplete');
       const complete = await sdk.v2.impressions[':impressionId'].complete.$post({
         param: { impressionId },
         json: { challenge },
@@ -273,6 +287,8 @@ export function createImpressionService(provider: SponsoredProvider): Impression
    * restarts.
    */
   const sessionDedupeKeys = new Set<string>();
+  const attentionByTab = new Map<number, boolean>();
+  const attentionWaiters = new Map<number, () => void>();
   let deviceRegistrationPromise: Promise<boolean> | null = null;
 
   async function ensureDeviceRegistered(): Promise<boolean> {
@@ -282,6 +298,29 @@ export function createImpressionService(provider: SponsoredProvider): Impression
       deviceRegistrationPromise = null;
     }
     return registered;
+  }
+
+  function waitForHeartbeat(tabId: number, delayMs: number): Promise<void> {
+    return new Promise((resolve) => {
+      const startedAt = Date.now();
+      let finished = false;
+      let timer: ReturnType<typeof setTimeout>;
+      const finish = () => {
+        if (finished) return;
+        // Attention wake-ups must not breach the 750ms server heartbeat floor.
+        const remaining = 900 - (Date.now() - startedAt);
+        if (remaining > 0) {
+          timer = setTimeout(finish, remaining);
+          return;
+        }
+        finished = true;
+        clearTimeout(timer);
+        if (attentionWaiters.get(tabId) === finish) attentionWaiters.delete(tabId);
+        resolve();
+      };
+      timer = setTimeout(finish, delayMs);
+      attentionWaiters.set(tabId, finish);
+    });
   }
 
   async function initSessionDedupeKeys(): Promise<void> {
@@ -337,7 +376,12 @@ export function createImpressionService(provider: SponsoredProvider): Impression
             }
 
             try {
-              const sent = await trySend(item, ensureDeviceRegistered);
+              const sent = await trySend(
+                item,
+                ensureDeviceRegistered,
+                (tabId) => attentionByTab.get(tabId),
+                waitForHeartbeat,
+              );
 
               if (sent) {
                 // Write to the durable sent cache before removing from the queue so
@@ -474,6 +518,10 @@ export function createImpressionService(provider: SponsoredProvider): Impression
     },
     sweep() {
       return runSerialized(sweepNow);
+    },
+    setAttention(tabId, active) {
+      attentionByTab.set(tabId, active);
+      attentionWaiters.get(tabId)?.();
     },
   };
 }

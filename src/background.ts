@@ -833,6 +833,7 @@ function handleContentScriptRequest(
       return { ok: true, acknowledged: true };
     case 'ATTENTION_STATE':
       if (tabId !== undefined) {
+        impressionService.setAttention(tabId, message.active);
         const previous = tabStates.get(tabId);
         if (previous) {
           tabStates.set(tabId, { ...previous, attentionActive: message.active });

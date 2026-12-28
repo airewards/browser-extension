@@ -84,10 +84,14 @@ function mockApiSuccess(): void {
   mockPost.mockResolvedValue({
     status: 201,
     json: async () => ({
-      data: { impression_id: '99999999-9999-4999-8999-999999999999', challenge: 'c'.repeat(64) },
+      data: {
+        impression_id: '99999999-9999-4999-8999-999999999999',
+        challenge: 'c'.repeat(64),
+        expires_at: new Date(Date.now() + 300_000).toISOString(),
+      },
     }),
   });
-  mockHeartbeat.mockResolvedValue({ status: 200 });
+  mockHeartbeat.mockResolvedValue({ status: 200, json: async () => ({ data: {} }) });
   mockComplete.mockResolvedValue({ status: 201 });
 }
 
@@ -158,6 +162,13 @@ function impressionInput(
 describe('ImpressionService', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // Virtual clock: heartbeat sleeps (900-2500ms) resolve immediately, but
+    // Date.now() must advance by the slept amount. The service accumulates
+    // visible time from real elapsed time between heartbeats, so resolving
+    // the sleep without advancing the clock credits ~0ms per heartbeat and
+    // the evidence loop never reaches its visible-time target.
+    let virtualNow = Date.now();
+    vi.spyOn(Date, 'now').mockImplementation(() => virtualNow);
     const realSetTimeout = globalThis.setTimeout;
     vi.spyOn(globalThis, 'setTimeout').mockImplementation(((
       callback: TimerHandler,
@@ -170,7 +181,10 @@ describe('ImpressionService', () => {
         delay <= 2_500 &&
         typeof callback === 'function'
       ) {
-        queueMicrotask(() => callback(...args));
+        queueMicrotask(() => {
+          virtualNow += delay;
+          callback(...args);
+        });
         return 0 as unknown as ReturnType<typeof setTimeout>;
       }
       return realSetTimeout(callback, delay, ...args);
@@ -225,6 +239,31 @@ describe('ImpressionService', () => {
       },
     });
     expect(storageData.deviceFingerprint).toEqual(expect.stringMatching(/^browser-extension:/));
+  });
+
+  it('pauses on a tab switch, resumes the same challenge, and qualifies after return', async () => {
+    mockApiSuccess();
+    const focusStates = [true, false, true, true, true];
+    chromeMock.tabs.get.mockImplementation(async (tabId: number) => ({
+      id: tabId,
+      active: focusStates.shift() ?? true,
+      windowId: 1,
+    }));
+    let wasPaused = false;
+    mockHeartbeat.mockImplementation(async (request: { json: { challenge: string; visible: boolean } }) => {
+      if (!request.json.visible) wasPaused = true;
+      const rotated = wasPaused && request.json.visible;
+      if (rotated) wasPaused = false;
+      return { status: 200, json: async () => ({ data: rotated ? { challenge: 'r'.repeat(64) } : {} }) };
+    });
+    const service = createImpressionService(makeProvider());
+
+    await service.record(impressionInput('ad-1', 'anchor-1', 1));
+
+    expect(mockHeartbeat.mock.calls.some(([request]) => request.json.visible === false)).toBe(true);
+    expect(mockComplete).toHaveBeenCalledWith(expect.objectContaining({
+      json: { challenge: 'r'.repeat(64) },
+    }));
   });
 
   it('reuses the stored device fingerprint when registering before an impression', async () => {
@@ -460,10 +499,14 @@ describe('ImpressionService', () => {
     mockPost.mockResolvedValueOnce({ status: 500 }).mockResolvedValueOnce({
       status: 201,
       json: async () => ({
-        data: { impression_id: '99999999-9999-4999-8999-999999999999', challenge: 'c'.repeat(64) },
+        data: {
+          impression_id: '99999999-9999-4999-8999-999999999999',
+          challenge: 'c'.repeat(64),
+          expires_at: new Date(Date.now() + 300_000).toISOString(),
+        },
       }),
     });
-    mockHeartbeat.mockResolvedValue({ status: 200 });
+    mockHeartbeat.mockResolvedValue({ status: 200, json: async () => ({ data: {} }) });
     mockComplete.mockResolvedValue({ status: 201 });
 
     const service = createImpressionService(makeProvider());
@@ -482,6 +525,7 @@ describe('ImpressionService', () => {
     await service.flush();
 
     expect(mockPost).toHaveBeenCalledTimes(2);
+    expect(mockComplete).toHaveBeenCalledTimes(1);
     const queueAfterSecond = await readStoredQueue();
     expect(queueAfterSecond).toHaveLength(0);
   });
