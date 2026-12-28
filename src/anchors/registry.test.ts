@@ -9,7 +9,7 @@ const documentMock: PageDocument = {
 };
 
 describe('discoverAnchors', () => {
-  it.each([Platform.CHATGPT, Platform.CLAUDE, Platform.GEMINI, Platform.GROK])(
+  it.each([Platform.CHATGPT, Platform.CLAUDE, Platform.GEMINI, Platform.GROK, Platform.MUSE])(
     'prefers footer placement for %s',
     (platform) => {
       const anchors = discoverAnchors(platform, documentMock);

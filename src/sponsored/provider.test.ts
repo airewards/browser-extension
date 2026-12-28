@@ -31,6 +31,13 @@ function adResponse(id: string) {
         text: `Recommendation ${id}`,
         url: 'https://advertiser.example/path',
         tracking_signature: `sig-${id}`,
+        timing_config: {
+          visibilityMs: 5_000,
+          cooldownMs: 20_000,
+          rotationIntervalMs: 60_000,
+          version: '2026-12-17T00:00:00.000Z',
+          cacheTtlMs: 30_000,
+        },
       },
     }),
   };
@@ -88,6 +95,45 @@ describe('SponsoredProvider rotation', () => {
     expect(currentAdGet).toHaveBeenCalledTimes(2);
   });
 
+  it('applies server timing changes without requiring a client update', async () => {
+    currentAdGet.mockResolvedValueOnce({
+      ...adResponse('11111111-1111-4111-8111-111111111111'),
+      json: async () => ({
+        data: {
+          ad_id: '11111111-1111-4111-8111-111111111111',
+          text: 'New timing',
+          url: 'https://advertiser.example/path',
+          tracking_signature: 'signature',
+          timing_config: {
+            visibilityMs: 8_000,
+            cooldownMs: 35_000,
+            rotationIntervalMs: 90_000,
+            version: '2026-12-17T00:01:00.000Z',
+            cacheTtlMs: 30_000,
+          },
+        },
+      }),
+    });
+    const received: unknown[] = [];
+    const provider = createSponsoredProvider({
+      onTimingConfig(config) {
+        received.push(config);
+      },
+    });
+
+    await provider.resolve();
+
+    expect(received).toEqual([
+      {
+        visibilityMs: 8_000,
+        cooldownMs: 35_000,
+        rotationIntervalMs: 90_000,
+        version: '2026-12-17T00:01:00.000Z',
+        cacheTtlMs: 30_000,
+      },
+    ]);
+  });
+
   it('treats a fresh scheduled rotation as changed even when inventory returns the same ad id', async () => {
     currentAdGet.mockResolvedValueOnce(adResponse('11111111-1111-4111-8111-111111111111'));
     currentAdGet.mockResolvedValueOnce(adResponse('11111111-1111-4111-8111-111111111111'));
@@ -122,11 +168,11 @@ describe('SponsoredProvider rotation', () => {
     }
 
     expect(currentAdGet.mock.calls).toEqual([
-      [{ query: {} }],
-      [{ query: { exclude_ads: adIds.slice(0, 1).join(',') } }],
-      [{ query: { exclude_ads: adIds.slice(0, 2).join(',') } }],
-      [{ query: { exclude_ads: adIds.slice(0, 3).join(',') } }],
-      [{ query: { exclude_ads: adIds.slice(1, 4).join(',') } }],
+      [{ header: {}, query: { surface: 'extension' } }],
+      [{ header: {}, query: { surface: 'extension', exclude_ads: adIds.slice(0, 1).join(',') } }],
+      [{ header: {}, query: { surface: 'extension', exclude_ads: adIds.slice(0, 2).join(',') } }],
+      [{ header: {}, query: { surface: 'extension', exclude_ads: adIds.slice(0, 3).join(',') } }],
+      [{ header: {}, query: { surface: 'extension', exclude_ads: adIds.slice(1, 4).join(',') } }],
     ]);
   });
 
@@ -226,7 +272,10 @@ describe('SponsoredProvider rotation', () => {
       }),
     ).resolves.toMatchObject({ id: '11111111-1111-4111-8111-111111111111' });
 
-    expect(currentAdGet).toHaveBeenCalledWith({ query: { platform: 'chatgpt' } });
+    expect(currentAdGet).toHaveBeenCalledWith({
+      header: {},
+      query: { surface: 'extension', platform: 'chatgpt' },
+    });
 
     expect(events).toEqual([
       expect.objectContaining({
@@ -243,7 +292,7 @@ describe('SponsoredProvider rotation', () => {
         details: expect.objectContaining({
           provider: 'CHATGPT',
           pathname: '/c/thread-1',
-          requestUrl: 'http://localhost:3001/v1/ads/current?platform=chatgpt',
+          requestUrl: 'http://localhost:3001/v1/ads/current?surface=extension&platform=chatgpt',
           placementId: 'chatgpt-below-input',
         }),
       }),
@@ -251,7 +300,7 @@ describe('SponsoredProvider rotation', () => {
         name: 'REQUEST_COMPLETED',
         details: expect.objectContaining({
           responseStatus: 200,
-          requestUrl: 'http://localhost:3001/v1/ads/current?platform=chatgpt',
+          requestUrl: 'http://localhost:3001/v1/ads/current?surface=extension&platform=chatgpt',
         }),
       }),
       expect.objectContaining({
@@ -286,7 +335,7 @@ describe('SponsoredProvider rotation', () => {
           storageBackend: 'memory',
           cacheSize: 1,
           cacheAge: 0,
-          expirationTime: '2026-06-27T21:05:00.000Z',
+          expirationTime: '2026-06-27T21:00:30.000Z',
           writeSuccessful: true,
           writeFailureReason: null,
         }),

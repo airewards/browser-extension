@@ -8,17 +8,22 @@ const root = dirname(fileURLToPath(import.meta.url));
 const domainArg = process.argv.find((arg) => arg.startsWith('--domain='));
 const targetDomain = domainArg
   ? domainArg.split('=')[1].trim()
-  : process.env.AIREWARDS_WEB_APP_URL || process.env.AIREWARDS_API_URL || 'https://airewards.dev';
+  : process.env.AIREWARDS_WEB_APP_URL ||
+    process.env.AIREWARDS_API_URL ||
+    'https://www.airewards.tech';
 
 const origin = targetDomain.startsWith('http') ? targetDomain : `https://${targetDomain}`;
 
 console.log(`[package-prod] Packaging browser extension for production target: ${origin}`);
+
+const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 
 const env = {
   ...process.env,
   NODE_ENV: 'production',
   AIREWARDS_API_URL: origin,
   AIREWARDS_WEB_APP_URL: origin,
+  AIREWARDS_EXTENSION_VERSION: process.env.AIREWARDS_EXTENSION_VERSION || pkg.version,
 };
 
 execSync('node build.mjs', { cwd: root, env, stdio: 'inherit' });

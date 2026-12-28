@@ -27,6 +27,10 @@ export interface SponsoredRecommendation {
   readonly message: string;
   /** The destination URL for the recommendation, projected from the backend ad. */
   readonly url: string;
+  /** The inventory tier of the recommendation. */
+  readonly inventoryMode?: 'REWARD' | 'CHEAP';
+  /** Whether the recommendation is reward eligible for this user. */
+  readonly rewardEligible?: boolean;
 }
 
 /** The fixed sponsorship label shown before the sponsor name. */

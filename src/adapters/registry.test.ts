@@ -46,6 +46,8 @@ describe('platform registry', () => {
     ['gemini.google.com', Platform.GEMINI],
     ['grok.com', Platform.GROK],
     ['www.grok.com', Platform.GROK],
+    ['muse.ai', Platform.MUSE],
+    ['www.muse.ai', Platform.MUSE],
   ])('detects %s as %s', (host, platform) => {
     expect(detectPlatform(location(host))).toBe(platform);
   });
@@ -62,6 +64,14 @@ describe('platform registry', () => {
 
     expect(adapter?.isReady(documentWithOnlyMain)).toBe(false);
     expect(adapter?.isReady(documentWithSelectors(['fieldset']))).toBe(true);
+  });
+
+  it('waits for a Muse composer landmark instead of treating the shell as ready', () => {
+    const adapter = resolveAdapter(location('muse.ai'));
+
+    expect(adapter?.isReady(documentWithOnlyMain)).toBe(false);
+    expect(adapter?.isReady(documentWithSelectors(['form [role="textbox"]']))).toBe(true);
+    expect(adapter?.isReady(documentWithSelectors(['textarea']))).toBe(true);
   });
 
   it('uses the observed Grok textarea as a readiness landmark', () => {

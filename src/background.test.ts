@@ -59,7 +59,23 @@ vi.mock('./config', () => ({
 vi.mock('./sdk', () => ({
   sdk: {
     v1: {
-      user: { $get: vi.fn() },
+      user: {
+        $get: vi.fn(),
+        'runtime-config': {
+          $get: vi.fn(async () => ({
+            ok: true,
+            json: async () => ({
+              data: {
+                visibilityMs: 7_000,
+                cooldownMs: 25_000,
+                rotationIntervalMs: 90_000,
+                version: '2026-12-17T00:00:00.000Z',
+                cacheTtlMs: 30_000,
+              },
+            }),
+          })),
+        },
+      },
       wallet: { $get: vi.fn() },
     },
   },
@@ -341,11 +357,19 @@ describe('background rotation eligibility', () => {
 
     const response = sendExtension({ type: 'GET_DEBUG_STATE' } as ExtensionRequest);
     expect(response.ok && response.diagnostics?.rotationEvents.map((event) => event.name)).toEqual([
-      'ROTATION_TIMER_STARTED',
       'ROTATION_TIMER_FIRED',
       'BACKGROUND_STARTED_ROTATION_FETCH',
       'BACKGROUND_ROTATION_FETCH_COMPLETED',
     ]);
+  });
+
+  it('starts the rotation alarm using the server runtime-config interval', async () => {
+    shared.alarmListener?.({ name: 'airewards-runtime-config-refresh' } as chrome.alarms.Alarm);
+    await vi.waitFor(() =>
+      expect(chrome.alarms.create).toHaveBeenCalledWith('airewards-recommendation-refresh', {
+        periodInMinutes: 1.5,
+      }),
+    );
   });
 
   it('retains only the rendered placement state needed for rotation wakeups', async () => {

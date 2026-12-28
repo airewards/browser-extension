@@ -19,12 +19,24 @@ const THREAD_SELECTOR = 'main';
 const composerSelectors: Record<SupportedPlatform, readonly string[]> = {
   CHATGPT: ['form'],
   CLAUDE: ['fieldset', 'form'],
-  GEMINI: ['[role="textbox"][aria-label="Enter a prompt for Gemini"]'],
+  GEMINI: [
+    'input-container',
+    '.input-area-container',
+    'input-area-v2',
+    'fieldset',
+    'form',
+    '[role="textbox"][aria-label="Enter a prompt for Gemini"]',
+  ],
   GROK: [
     'form',
     'textarea[aria-label="Ask Grok anything"]',
     '[role="textbox"][aria-label="Ask Grok anything"]',
+    '[contenteditable="true"].ProseMirror',
   ],
+  // Muse composer landmark is unverified against the live DOM; prefer the
+  // composer container (form/fieldset) so the line sits beneath the whole
+  // composer, and fall back to the editable element itself.
+  MUSE: ['form', 'fieldset', 'form [role="textbox"]', '[role="textbox"]', 'textarea'],
 };
 
 function resolveComposerSelector(
@@ -94,6 +106,16 @@ export function geminiLayoutStrategy(): LayoutStrategy {
   return {
     platform: 'GEMINI',
     plan(anchor, document: LayoutDocument) {
+      if (anchor.position === 'below_input' && document.querySelector('hallucination-disclaimer')) {
+        // Active Gemini chats clip nodes placed after `input-container` at the
+        // viewport edge. Placing the pill directly before `hallucination-disclaimer`
+        // keeps it outside the rounded composer box and inside the visible footer.
+        return {
+          landmarkSelector: 'hallucination-disclaimer',
+          insertion: 'beforebegin',
+          disclaimerPresent: true,
+        };
+      }
       return footerPlan('GEMINI', anchor, true, document);
     },
   };
@@ -108,10 +130,27 @@ export function grokLayoutStrategy(): LayoutStrategy {
   };
 }
 
+/**
+ * Muse's composer footer is used for the recommendation line, adjacent to
+ * (never over) first-party UI. Whether Muse renders a persistent disclaimer
+ * in this region is unverified against the live DOM, so `disclaimerPresent`
+ * stays false until live inspection confirms one; the insertion is additive
+ * either way and never alters first-party content.
+ */
+export function museLayoutStrategy(): LayoutStrategy {
+  return {
+    platform: 'MUSE',
+    plan(anchor, document: LayoutDocument) {
+      return footerPlan('MUSE', anchor, false, document);
+    },
+  };
+}
+
 /** Every layout strategy, keyed by the platform it serves. */
 export const layoutStrategies: Record<SupportedPlatform, LayoutStrategy> = {
   CHATGPT: chatgptLayoutStrategy(),
   CLAUDE: claudeLayoutStrategy(),
   GEMINI: geminiLayoutStrategy(),
   GROK: grokLayoutStrategy(),
+  MUSE: museLayoutStrategy(),
 };

@@ -74,16 +74,7 @@ function pingBackground(): Promise<boolean> {
   });
 }
 
-window.addEventListener('message', (event: MessageEvent) => {
-  // Ignore anything not sent by this same window (devtools, iframes, other
-  // scripts) and anything that is not our exact ping type.
-  if (event.source !== window) {
-    return;
-  }
-  if (!isPing(event.data)) {
-    return;
-  }
-
+function sendPong(): void {
   void pingBackground().then((backgroundAwake) => {
     window.postMessage(
       {
@@ -95,4 +86,21 @@ window.addEventListener('message', (event: MessageEvent) => {
       window.location.origin,
     );
   });
+}
+
+window.addEventListener('message', (event: MessageEvent) => {
+  // Ignore anything not sent by this same window (devtools, iframes, other
+  // scripts) and anything that is not our exact ping type.
+  if (event.source !== window) {
+    return;
+  }
+  if (!isPing(event.data)) {
+    return;
+  }
+
+  sendPong();
 });
+
+// Proactively announce presence on load so a dashboard page that mounted before
+// document_idle immediately receives AIREWARDS_PONG without waiting for a retry.
+sendPong();

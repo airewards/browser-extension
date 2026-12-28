@@ -10,11 +10,14 @@ import {
   type PopupCache,
   clearPopupCache,
   getPopupCache,
+  getUiPreferences,
   setPopupCache,
   setUiPreferences,
 } from '../storage';
+import { type ExtensionUpdateInfo, checkForExtensionUpdate } from '../updater';
 
 const content = document.getElementById('content') as HTMLElement;
+const updateSection = document.getElementById('update-section');
 
 function sendMessage(request: PopupRequest): Promise<BackgroundResponse> {
   return chrome.runtime.sendMessage(request);
@@ -70,6 +73,7 @@ interface LoggedInElements {
   name: HTMLElement;
   email: HTMLElement;
   balance: HTMLElement;
+  pendingBalance: HTMLElement;
 }
 
 let loggedInElements: LoggedInElements | null = null;
@@ -116,7 +120,7 @@ function renderError(message: string): void {
   content.append(text, retry);
 }
 
-function renderLoggedIn(user: AuthUser, balanceLabel: string): void {
+function renderLoggedIn(user: AuthUser, balanceLabel: string, pendingLabel: string): void {
   // Reconcile in place when the logged-in view is already mounted: update only
   // the changed text so the popup converges to the live state without a
   // destroy/recreate flicker.
@@ -125,6 +129,7 @@ function renderLoggedIn(user: AuthUser, balanceLabel: string): void {
     loggedInElements.name.textContent = user.name;
     loggedInElements.email.textContent = user.email;
     loggedInElements.balance.textContent = balanceLabel;
+    loggedInElements.pendingBalance.textContent = pendingLabel;
     return;
   }
 
@@ -166,7 +171,15 @@ function renderLoggedIn(user: AuthUser, balanceLabel: string): void {
   walletBalance.className = 'wallet__balance';
   walletBalance.textContent = balanceLabel;
 
-  wallet.append(walletLabel, walletBalance);
+  const pendingRow = document.createElement('p');
+  pendingRow.className = 'wallet__pending';
+  const pendingTitle = document.createElement('span');
+  pendingTitle.textContent = 'Pending rewards: ';
+  const pendingValue = document.createElement('strong');
+  pendingValue.textContent = pendingLabel;
+  pendingRow.append(pendingTitle, pendingValue);
+
+  wallet.append(walletLabel, walletBalance, pendingRow);
 
   const dashboard = document.createElement('button');
   dashboard.className = 'button button--primary';
@@ -177,7 +190,13 @@ function renderLoggedIn(user: AuthUser, balanceLabel: string): void {
 
   content.append(status, profile, wallet, dashboard);
 
-  loggedInElements = { avatar, name, email, balance: walletBalance };
+  loggedInElements = {
+    avatar,
+    name,
+    email,
+    balance: walletBalance,
+    pendingBalance: pendingValue,
+  };
 }
 
 function render(state: AuthState): void {
@@ -195,6 +214,7 @@ function render(state: AuthState): void {
       renderLoggedIn(
         state.user,
         formatBalance(state.wallet.availableBalance, state.wallet.currency),
+        formatBalance(state.wallet.pendingBalance ?? 0, state.wallet.currency),
       );
       break;
   }
@@ -436,6 +456,106 @@ document.addEventListener('visibilitychange', handleReactivation);
 window.addEventListener('pageshow', handleReactivation);
 window.addEventListener('focus', handleReactivation);
 
+async function initUpdateSection(): Promise<void> {
+  if (!updateSection) return;
+
+  const prefs = await getUiPreferences();
+  const controls = document.createElement('div');
+  controls.className = 'update-controls';
+
+  const label = document.createElement('label');
+  label.className = 'update-toggle';
+
+  const checkbox = document.createElement('input');
+  checkbox.type = 'checkbox';
+  checkbox.checked = prefs.autoUpdate;
+  checkbox.addEventListener('change', () => {
+    void setUiPreferences({ autoUpdate: checkbox.checked });
+  });
+
+  const labelText = document.createElement('span');
+  labelText.textContent = 'Auto-check updates';
+  label.append(checkbox, labelText);
+
+  const checkBtn = document.createElement('button');
+  checkBtn.type = 'button';
+  checkBtn.className = 'update-check-btn';
+  checkBtn.textContent = 'Check now';
+
+  const dialogSlot = document.createElement('div');
+
+  const renderUpdateResult = (info: ExtensionUpdateInfo, manual: boolean) => {
+    dialogSlot.replaceChildren();
+    if (info.available && info.latestVersion && info.downloadUrl) {
+      const dialog = document.createElement('div');
+      dialog.className = 'update-dialog';
+      dialog.setAttribute('role', 'dialog');
+      dialog.setAttribute('aria-label', 'Update available');
+
+      const title = document.createElement('p');
+      title.className = 'update-dialog__title';
+      title.textContent = `Update available: v${info.latestVersion}`;
+
+      const notes = document.createElement('p');
+      notes.className = 'update-dialog__notes';
+      notes.textContent =
+        info.releaseNotes ?? `A newer version (v${info.latestVersion}) is ready to install.`;
+
+      const actions = document.createElement('div');
+      actions.className = 'update-dialog__actions';
+
+      const downloadBtn = document.createElement('button');
+      downloadBtn.type = 'button';
+      downloadBtn.className = 'button button--primary';
+      downloadBtn.textContent = 'Download Update';
+      const downloadUrl = info.downloadUrl;
+      downloadBtn.addEventListener('click', () => {
+        void chrome.tabs.create({ url: downloadUrl });
+        window.close();
+      });
+
+      const laterBtn = document.createElement('button');
+      laterBtn.type = 'button';
+      laterBtn.className = 'button button--secondary';
+      laterBtn.textContent = 'Later';
+      laterBtn.addEventListener('click', () => {
+        dialogSlot.replaceChildren();
+      });
+
+      actions.append(downloadBtn, laterBtn);
+      dialog.append(title, notes, actions);
+      dialogSlot.append(dialog);
+      return;
+    }
+
+    if (manual) {
+      const statusText = document.createElement('p');
+      statusText.className = 'update-status';
+      statusText.textContent = info.error ? info.error : `Up to date (v${info.currentVersion})`;
+      dialogSlot.append(statusText);
+    }
+  };
+
+  checkBtn.addEventListener('click', () => {
+    checkBtn.disabled = true;
+    void checkForExtensionUpdate({ manual: true })
+      .then((info) => renderUpdateResult(info, true))
+      .finally(() => {
+        checkBtn.disabled = false;
+      });
+  });
+
+  controls.append(label, checkBtn);
+  updateSection.replaceChildren(controls, dialogSlot);
+
+  if (prefs.autoUpdate) {
+    const info = await checkForExtensionUpdate({ manual: false });
+    if (!info.skipped) {
+      renderUpdateResult(info, false);
+    }
+  }
+}
+
 async function load(): Promise<void> {
   const cache = await getPopupCache();
 
@@ -444,6 +564,8 @@ async function load(): Promise<void> {
   } else {
     renderLoading();
   }
+
+  void initUpdateSection();
 
   await revalidate();
 

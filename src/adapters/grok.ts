@@ -1,10 +1,14 @@
 import { type PageDocument, Platform, type PlatformAdapter } from './types';
 
 const HOSTS = new Set(['grok.com', 'www.grok.com']);
-const ROOT_SELECTOR = 'main';
+const ROOT_SELECTORS = ['main', 'form'];
 const COMPOSER_SELECTORS = [
   'textarea[aria-label="Ask Grok anything"]',
   '[role="textbox"][aria-label="Ask Grok anything"]',
+  'form textarea',
+  'form [contenteditable="true"]',
+  'form [role="textbox"]',
+  '[contenteditable="true"].ProseMirror',
 ];
 
 export const grokAdapter: PlatformAdapter = {
@@ -14,6 +18,6 @@ export const grokAdapter: PlatformAdapter = {
 
   isReady: (document: PageDocument) =>
     document.readyState !== 'loading' &&
-    document.querySelector(ROOT_SELECTOR) !== null &&
+    ROOT_SELECTORS.some((selector) => document.querySelector(selector) !== null) &&
     COMPOSER_SELECTORS.some((selector) => document.querySelector(selector) !== null),
 };

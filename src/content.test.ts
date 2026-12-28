@@ -344,6 +344,7 @@ describe('content script recovery', () => {
       },
       tracking: tracking(),
       impressionDurationMs: 5_000,
+      attentionIdleTimeoutMs: 20_000,
     };
 
     const firstResponse = await dispatch(command);
@@ -385,6 +386,7 @@ describe('content script recovery', () => {
       },
       tracking: tracking(),
       impressionDurationMs: 5_000,
+      attentionIdleTimeoutMs: 20_000,
     };
 
     await dispatch(command);
@@ -423,6 +425,7 @@ describe('content script recovery', () => {
       },
       tracking: tracking(),
       impressionDurationMs: 5_000,
+      attentionIdleTimeoutMs: 20_000,
     };
 
     await dispatch(command);
@@ -452,6 +455,7 @@ describe('content script recovery', () => {
       },
       tracking: tracking(),
       impressionDurationMs: 5_000,
+      attentionIdleTimeoutMs: 20_000,
     };
 
     await dispatch(command);
@@ -490,6 +494,7 @@ describe('content script recovery', () => {
       },
       tracking: tracking(),
       impressionDurationMs: 5_000,
+      attentionIdleTimeoutMs: 20_000,
     };
 
     await dispatch(command);
@@ -529,6 +534,7 @@ describe('content script recovery', () => {
       },
       tracking: tracking('1'),
       impressionDurationMs: 5_000,
+      attentionIdleTimeoutMs: 20_000,
     };
     const secondCommand: BackgroundCommand = {
       ...firstCommand,
@@ -541,6 +547,7 @@ describe('content script recovery', () => {
       },
       tracking: tracking('2'),
       impressionDurationMs: 5_000,
+      attentionIdleTimeoutMs: 20_000,
     };
 
     await dispatch(firstCommand);
@@ -591,6 +598,7 @@ describe('content script recovery', () => {
       },
       tracking: tracking('1'),
       impressionDurationMs: 5_000,
+      attentionIdleTimeoutMs: 20_000,
     };
     const rotatedCommand: BackgroundCommand = {
       ...firstCommand,
@@ -602,6 +610,7 @@ describe('content script recovery', () => {
       },
       tracking: tracking('2'),
       impressionDurationMs: 5_000,
+      attentionIdleTimeoutMs: 20_000,
     };
 
     await dispatch(firstCommand);
@@ -637,6 +646,7 @@ describe('content script recovery', () => {
       },
       tracking: tracking(),
       impressionDurationMs: 5_000,
+      attentionIdleTimeoutMs: 20_000,
     };
 
     await dispatch(command);
@@ -828,7 +838,7 @@ describe('content script recovery', () => {
     shared.discoverAnchors.mockReturnValue(claudeAnchors);
 
     await import('./content');
-    await vi.runOnlyPendingTimersAsync();
+    await vi.advanceTimersByTimeAsync(15_000);
     await Promise.resolve();
 
     expect(shared.sendMessage).toHaveBeenCalledWith({
@@ -935,6 +945,7 @@ describe('content script recovery', () => {
       },
       tracking: tracking(),
       impressionDurationMs: 5_000,
+      attentionIdleTimeoutMs: 20_000,
     });
 
     await import('./content');
@@ -961,6 +972,7 @@ describe('content script recovery', () => {
       },
       tracking: tracking(),
       impressionDurationMs: 5_000,
+      attentionIdleTimeoutMs: 20_000,
       diagnostics: [
         {
           name: 'BACKGROUND_STARTED_RECOMMENDATION_FETCH',
@@ -1051,7 +1063,7 @@ describe('content script recovery', () => {
     shared.discoverAnchors.mockReturnValue([]);
 
     await import('./content');
-    await vi.runOnlyPendingTimersAsync();
+    await vi.advanceTimersByTimeAsync(15_000);
     await Promise.resolve();
 
     const firstReadinessObserver = shared.observerInstances.at(-1);
@@ -1098,6 +1110,7 @@ describe('content script recovery', () => {
       },
       tracking: tracking(),
       impressionDurationMs: 5_000,
+      attentionIdleTimeoutMs: 20_000,
     });
 
     await import('./content');
@@ -1123,6 +1136,7 @@ describe('content script recovery', () => {
       },
       tracking: tracking(),
       impressionDurationMs: 5_000,
+      attentionIdleTimeoutMs: 20_000,
     });
 
     expect(shared.renderer.rerender).toHaveBeenCalledTimes(1);
@@ -1159,6 +1173,7 @@ describe('content script recovery', () => {
       },
       tracking: tracking(),
       impressionDurationMs: 5_000,
+      attentionIdleTimeoutMs: 20_000,
     });
 
     expect(shared.listenerState.listeners).toHaveLength(1);
@@ -1179,7 +1194,7 @@ describe('content script recovery', () => {
     expect(shared.disconnectVisibility).toHaveBeenCalledTimes(1);
     expect(listenerCount(shared.windowListeners, 'focus')).toBe(1);
     expect(listenerCount(shared.documentListeners, 'visibilitychange')).toBe(2);
-    expect(window.__airewardsDebug?.activeTimers).toEqual(['attention_idle']);
+    expect(window.__airewardsDebug?.activeTimers).toEqual([]);
   });
 
   it('still boots when the previous runtime teardown throws', async () => {
@@ -1224,6 +1239,7 @@ describe('content script recovery', () => {
       },
       tracking: tracking(),
       impressionDurationMs: 5_000,
+      attentionIdleTimeoutMs: 20_000,
     };
 
     await dispatch(command);
@@ -1260,6 +1276,7 @@ describe('content script recovery', () => {
       },
       tracking: tracking(),
       impressionDurationMs: 5_000,
+      attentionIdleTimeoutMs: 20_000,
     });
 
     const debug = window.__airewardsDebug;

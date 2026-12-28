@@ -34,4 +34,68 @@ describe('layout strategies', () => {
     expect(request?.layout.landmarkSelector).toBe('textarea[aria-label="Ask Grok anything"]');
     expect(request?.layout.insertion).toBe('afterend');
   });
+
+  it('places Gemini active chat recommendations before hallucination-disclaimer', () => {
+    const querySelector = vi.fn((selector: string) =>
+      selector === 'hallucination-disclaimer' || selector === 'input-container'
+        ? ({} as Element)
+        : null,
+    );
+    const anchor: Anchor = {
+      id: 'gemini-below-input',
+      platform: Platform.GEMINI,
+      position: 'below_input',
+      confidence: 0.8,
+      status: 'valid',
+    };
+
+    const request = planLayout(
+      { platform: Platform.GEMINI, anchor },
+      {
+        id: 'ad-1',
+        sponsor: 'Sponsored',
+        message: 'Ship reliable AI workflows',
+        url: 'https://advertiser.example/path',
+      },
+      { querySelector },
+      {
+        href: 'http://localhost:3001/v1/clicks?click_id=click-1',
+        impressionId: '11111111-1111-4111-8111-111111111111',
+      },
+    );
+
+    expect(request?.layout.landmarkSelector).toBe('hallucination-disclaimer');
+    expect(request?.layout.insertion).toBe('beforebegin');
+  });
+
+  it('places Muse recommendations beneath the composer form landmark', () => {
+    const querySelector = vi.fn((selector: string) =>
+      selector === 'form' ? ({} as Element) : null,
+    );
+    const anchor: Anchor = {
+      id: 'muse-below-input',
+      platform: Platform.MUSE,
+      position: 'below_input',
+      confidence: 0.8,
+      status: 'valid',
+    };
+
+    const request = planLayout(
+      { platform: Platform.MUSE, anchor },
+      {
+        id: 'ad-1',
+        sponsor: 'Sponsored',
+        message: 'Ship reliable AI workflows',
+        url: 'https://advertiser.example/path',
+      },
+      { querySelector },
+      {
+        href: 'http://localhost:3001/v1/clicks?click_id=click-1',
+        impressionId: '11111111-1111-4111-8111-111111111111',
+      },
+    );
+
+    expect(request?.layout.landmarkSelector).toBe('form');
+    expect(request?.layout.insertion).toBe('afterend');
+  });
 });

@@ -1,3 +1,4 @@
+import type { RuntimeTimingConfig } from '../types';
 import type { SupportedPlatform } from '../adapters/types';
 import { config } from '../config';
 import { sdk } from '../sdk';
@@ -48,6 +49,7 @@ export interface SponsoredProviderDiagnosticEvent {
 
 export interface SponsoredProviderOptions {
   readonly onDiagnosticEvent?: (event: SponsoredProviderDiagnosticEvent) => void;
+  readonly onTimingConfig?: (config: RuntimeTimingConfig) => void;
 }
 
 export interface SponsoredProviderRequestContext {
@@ -128,8 +130,6 @@ export interface SponsoredProvider {
 }
 
 /** How long a fetched recommendation is reused before the API is queried again. */
-const CACHE_TTL_MS = 5 * 60 * 1000;
-
 const CACHE_KEY = 'current-recommendation';
 const CACHE_STORAGE_BACKEND = 'memory';
 
@@ -178,6 +178,7 @@ interface CacheSnapshot {
 
 function requestUrl(excludedAdIds: readonly string[], platform?: SupportedPlatform): string {
   const url = new URL('/v1/ads/current', config.apiBaseUrl);
+  url.searchParams.set('surface', 'extension');
   if (excludedAdIds.length > 0) {
     url.searchParams.set('exclude_ads', excludedAdIds.join(','));
   }
@@ -209,6 +210,7 @@ async function fetchRecommendation(
   emit: EmitDiagnostic,
   excludedAdIds: readonly string[],
   context?: SponsoredProviderRequestContext,
+  options?: SponsoredProviderOptions,
 ): Promise<FetchRecommendationResult> {
   let lastReason: string | null = null;
 
@@ -224,7 +226,9 @@ async function fetchRecommendation(
 
     try {
       const response = await sdk.v1.ads.current.$get({
+        header: {},
         query: {
+          surface: 'extension',
           ...(excludedAdIds.length > 0 ? { exclude_ads: excludedAdIds.join(',') } : {}),
           ...(context?.provider
             ? {
@@ -232,7 +236,8 @@ async function fetchRecommendation(
                   | 'chatgpt'
                   | 'claude'
                   | 'gemini'
-                  | 'grok',
+                  | 'grok'
+                  | 'muse',
               }
             : {}),
         },
@@ -271,6 +276,11 @@ async function fetchRecommendation(
       }
 
       const body = await response.json();
+      if (!isRuntimeTimingConfig(body.data?.timing_config)) {
+        lastReason = 'missing_timing_config';
+        return { fetched: null, reason: lastReason };
+      }
+      options?.onTimingConfig?.(body.data.timing_config);
       const recommendation = toRecommendation(body.data);
       if (!recommendation) {
         lastReason = 'invalid_payload';
@@ -311,7 +321,31 @@ async function fetchRecommendation(
   return { fetched: null, reason: lastReason ?? 'request_failed' };
 }
 
+function isRuntimeTimingConfig(value: unknown): value is RuntimeTimingConfig {
+  if (!value || typeof value !== 'object') return false;
+  const config = value as Partial<RuntimeTimingConfig>;
+  return (
+    Number.isInteger(config.visibilityMs) &&
+    (config.visibilityMs ?? 0) > 0 &&
+    Number.isInteger(config.cooldownMs) &&
+    (config.cooldownMs ?? 0) > 0 &&
+    Number.isInteger(config.rotationIntervalMs) &&
+    (config.rotationIntervalMs ?? 0) > 0 &&
+    typeof config.version === 'string' &&
+    Number.isInteger(config.cacheTtlMs) &&
+    (config.cacheTtlMs ?? 0) > 0
+  );
+}
+
 export function createSponsoredProvider(options: SponsoredProviderOptions = {}): SponsoredProvider {
+  let cacheTtlMs = 0;
+  const requestOptions: SponsoredProviderOptions = {
+    ...options,
+    onTimingConfig(timingConfig) {
+      cacheTtlMs = timingConfig.cacheTtlMs;
+      options.onTimingConfig?.(timingConfig);
+    },
+  };
   // Single in-memory cache slot for the current recommendation. Transient worker
   // state only: never persisted, never sent to the backend. Holds presentation
   // data only.
@@ -521,7 +555,7 @@ export function createSponsoredProvider(options: SponsoredProviderOptions = {}):
     const now = Date.now();
     const nextCache = {
       recommendation: fetched.recommendation,
-      expiresAt: now + CACHE_TTL_MS,
+      expiresAt: now + cacheTtlMs,
       writtenAt: now,
     };
     emit(
@@ -572,7 +606,12 @@ export function createSponsoredProvider(options: SponsoredProviderOptions = {}):
   async function resolveContent(
     context?: SponsoredProviderRequestContext,
   ): Promise<ResolvedContent> {
-    const { fetched, reason } = await fetchRecommendation(emit, recentAdIds, context);
+    const { fetched, reason } = await fetchRecommendation(
+      emit,
+      recentAdIds,
+      context,
+      requestOptions,
+    );
     if (fetched) {
       writeCache(fetched, context);
       current = fetched.recommendation;

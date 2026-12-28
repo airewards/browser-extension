@@ -10,13 +10,12 @@ export interface VisibilityTrackerOptions {
 }
 
 const MIN_VISIBLE_RATIO = 0.5;
-const DEFAULT_IDLE_TIMEOUT_MS = 60_000;
 const ACTIVITY_EVENTS = ['mousemove', 'mousedown', 'keydown', 'wheel', 'touchstart'] as const;
 
 export function createVisibilityTracker({
   element,
   durationMs,
-  idleTimeoutMs = DEFAULT_IDLE_TIMEOUT_MS,
+  idleTimeoutMs,
   onVisible,
 }: VisibilityTrackerOptions): VisibilityTracker {
   let visibleEnough = false;
@@ -47,6 +46,7 @@ export function createVisibilityTracker({
 
   function armIdleTimer(): void {
     clearIdleTimer();
+    if (idleTimeoutMs === undefined) return;
     idleTimer = setTimeout(() => {
       idle = true;
       evaluate();

@@ -1,3 +1,4 @@
+import type { RuntimeTimingConfig } from './types';
 import { Platform as PlatformId } from './adapters/types';
 import type { Anchor, Platform, SupportedPlatform } from './adapters/types';
 import { createClickService } from './click/service';
@@ -37,7 +38,74 @@ import { type SponsoredProviderDiagnosticEvent, createSponsoredProvider } from '
  * The worker never stores or reads any token.
  */
 
-let impressionDurationMs = 5_000;
+let runtimeTimingConfig: RuntimeTimingConfig | undefined;
+let runtimeTimingExpiresAt = 0;
+let runtimeTimingLoaded = false;
+const RUNTIME_TIMING_CONFIG_KEY = 'airewardsRuntimeTimingConfig';
+
+async function readCachedRuntimeTimingConfig(): Promise<void> {
+  if (runtimeTimingLoaded) return;
+  runtimeTimingLoaded = true;
+  try {
+    const stored = await chrome.storage.local.get(RUNTIME_TIMING_CONFIG_KEY);
+    const cached = stored[RUNTIME_TIMING_CONFIG_KEY] as
+      | { config?: unknown; expiresAt?: unknown }
+      | undefined;
+    if (cached && isRuntimeTimingConfig(cached.config)) {
+      applyRuntimeTimingConfig(cached.config);
+      runtimeTimingExpiresAt = typeof cached.expiresAt === 'number' ? cached.expiresAt : 0;
+    }
+  } catch {
+    // Missing or invalid persistent config leaves ad rendering disabled.
+  }
+}
+
+function applyRuntimeTimingConfig(timing: RuntimeTimingConfig): void {
+  const changed = runtimeTimingConfig?.rotationIntervalMs !== timing.rotationIntervalMs;
+  runtimeTimingConfig = timing;
+  void chrome.alarms.create(CONFIG_REFRESH_ALARM, {
+    periodInMinutes: Math.max(0.5, timing.cacheTtlMs / 60_000),
+  });
+  if (changed) {
+    void chrome.alarms.create(REFRESH_ALARM, {
+      periodInMinutes: timing.rotationIntervalMs / 60_000,
+    });
+  }
+}
+
+async function refreshRuntimeTimingConfig(): Promise<void> {
+  await readCachedRuntimeTimingConfig();
+  if (Date.now() < runtimeTimingExpiresAt) return;
+  try {
+    const response = await sdk.v1.user['runtime-config'].$get();
+    if (!response.ok) return;
+    const { data } = await response.json();
+    if (!isRuntimeTimingConfig(data)) return;
+    applyRuntimeTimingConfig(data);
+    runtimeTimingExpiresAt = Date.now() + data.cacheTtlMs;
+    await chrome.storage.local.set({
+      [RUNTIME_TIMING_CONFIG_KEY]: { config: data, expiresAt: runtimeTimingExpiresAt },
+    });
+  } catch {
+    // Preserve the last valid config. Without one, ad rendering stays disabled.
+  }
+}
+
+function isRuntimeTimingConfig(value: unknown): value is RuntimeTimingConfig {
+  if (typeof value !== 'object' || value === null) return false;
+  const timing = value as Partial<RuntimeTimingConfig>;
+  return (
+    Number.isInteger(timing.visibilityMs) &&
+    (timing.visibilityMs ?? 0) > 0 &&
+    Number.isInteger(timing.cooldownMs) &&
+    (timing.cooldownMs ?? 0) > 0 &&
+    Number.isInteger(timing.rotationIntervalMs) &&
+    (timing.rotationIntervalMs ?? 0) > 0 &&
+    typeof timing.version === 'string' &&
+    Number.isInteger(timing.cacheTtlMs) &&
+    (timing.cacheTtlMs ?? 0) > 0
+  );
+}
 
 async function resolveAuthState(): Promise<AuthState> {
   try {
@@ -48,7 +116,7 @@ async function resolveAuthState(): Promise<AuthState> {
     }
 
     const userBody = await userResponse.json();
-    impressionDurationMs = userBody.data.impressionDurationMs;
+    await refreshRuntimeTimingConfig();
 
     const walletResponse = await sdk.v1.wallet.$get();
 
@@ -170,7 +238,8 @@ function isSupportedPlatform(value: unknown): value is SupportedPlatform {
     value === PlatformId.CHATGPT ||
     value === PlatformId.CLAUDE ||
     value === PlatformId.GEMINI ||
-    value === PlatformId.GROK
+    value === PlatformId.GROK ||
+    value === PlatformId.MUSE
   );
 }
 
@@ -363,6 +432,7 @@ function recordRecommendationEvent(event: SponsoredProviderDiagnosticEvent): voi
  * the supported way to wake the worker on a schedule.
  */
 const REFRESH_ALARM = 'airewards-recommendation-refresh';
+const CONFIG_REFRESH_ALARM = 'airewards-runtime-config-refresh';
 
 /**
  * How often the worker asks the provider to refresh the active tab. The provider
@@ -370,7 +440,6 @@ const REFRESH_ALARM = 'airewards-recommendation-refresh';
  * call more often than the TTL — it simply lets the worker re-check shortly
  * after the cache expires.
  */
-const REFRESH_ALARM_PERIOD_MINUTES = 1;
 
 /**
  * Periodic alarm that evicts expired queue items and old sent-cache entries.
@@ -388,6 +457,9 @@ const SWEEP_ALARM_PERIOD_MINUTES = 10;
  */
 const sponsoredProvider = createSponsoredProvider({
   onDiagnosticEvent: recordRecommendationEvent,
+  onTimingConfig(timing) {
+    applyRuntimeTimingConfig(timing);
+  },
 });
 
 /**
@@ -405,7 +477,8 @@ const clickService = createClickService({ apiBaseUrl: config.apiBaseUrl });
  * content; it never calls the SDK itself.
  */
 const renderController = createRenderController(sponsoredProvider, clickService, {
-  getImpressionDurationMs: () => impressionDurationMs,
+  getImpressionDurationMs: () => runtimeTimingConfig?.visibilityMs ?? 0,
+  getAttentionIdleTimeoutMs: () => runtimeTimingConfig?.cooldownMs,
   onDiagnosticEvent(event) {
     if (!config.diagnosticsEnabled) {
       return;
@@ -608,12 +681,14 @@ refreshActiveTab();
 
 chrome.runtime.onStartup.addListener(() => {
   refreshActiveTab();
+  void resolveAuthState();
   // Flush any impressions that were queued before the browser shut down.
   void impressionService.flush();
 });
 
 chrome.runtime.onInstalled.addListener(() => {
   refreshActiveTab();
+  void resolveAuthState();
   void impressionService.flush();
 });
 
@@ -630,11 +705,13 @@ self.addEventListener('online', () => {
 // re-executes its module on every wake, so an unconditional create() would reset
 // the alarm's timer on each wake and prevent it from ever firing reliably.
 chrome.alarms.get(REFRESH_ALARM, (existing) => {
-  if (!existing) {
-    chrome.alarms.create(REFRESH_ALARM, { periodInMinutes: REFRESH_ALARM_PERIOD_MINUTES });
+  if (!existing && runtimeTimingConfig) {
+    chrome.alarms.create(REFRESH_ALARM, {
+      periodInMinutes: runtimeTimingConfig.rotationIntervalMs / 60_000,
+    });
     recordBackgroundEvent('ROTATION_TIMER_STARTED', null, {
       alarm: REFRESH_ALARM,
-      periodInMinutes: REFRESH_ALARM_PERIOD_MINUTES,
+      periodInMinutes: runtimeTimingConfig.rotationIntervalMs / 60_000,
     });
   }
 });
@@ -648,6 +725,9 @@ chrome.alarms.get(SWEEP_ALARM, (existing) => {
 });
 
 chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === CONFIG_REFRESH_ALARM) {
+    void refreshRuntimeTimingConfig();
+  }
   if (alarm.name === REFRESH_ALARM) {
     recordBackgroundEvent('ROTATION_TIMER_FIRED', null, {
       alarm: alarm.name,

@@ -12,10 +12,14 @@ import type { AuthUser } from './messages';
 
 export interface UiPreferences {
   lastViewedAt: number | null;
+  autoUpdate: boolean;
+  lastUpdateCheckAt: number | null;
 }
 
 const DEFAULT_PREFERENCES: UiPreferences = {
   lastViewedAt: null,
+  autoUpdate: true,
+  lastUpdateCheckAt: null,
 };
 
 const STORAGE_KEY = 'uiPreferences';

@@ -46,7 +46,6 @@ import { type VisibilityTracker, createVisibilityTracker } from './tracking/visi
  */
 
 const HANDSHAKE_TIMEOUT_MS = 5_000;
-const ATTENTION_IDLE_TIMEOUT_MS = 60_000;
 const ATTENTION_EVENTS = ['mousemove', 'mousedown', 'keydown', 'wheel', 'touchstart'] as const;
 
 /** Bounded, read-only readiness polling: avoids hanging on pages that never mount. */
@@ -361,6 +360,7 @@ let visibilityTracker: VisibilityTracker | null = null;
 let impressionReported = false;
 let lastKnownUrl = window.location.href;
 let attentionIdle = false;
+let attentionIdleTimeoutMs: number | undefined;
 let attentionTimer: ReturnType<typeof setTimeout> | null = null;
 let lastAttentionActive: boolean | null = null;
 let connectionGeneration = 0;
@@ -415,11 +415,12 @@ function clearAttentionTimer(): void {
 
 function armAttentionTimer(): void {
   clearAttentionTimer();
+  if (attentionIdleTimeoutMs === undefined) return;
   attentionTimer = setTimeout(() => {
     attentionIdle = true;
     reportAttention();
     replaceActiveTimer('attention_idle', false);
-  }, ATTENTION_IDLE_TIMEOUT_MS);
+  }, attentionIdleTimeoutMs);
   replaceActiveTimer('attention_idle', true);
 }
 
@@ -594,9 +595,12 @@ function startTracking(
   }
 
   const startedAt = Date.now();
+  attentionIdleTimeoutMs = command.attentionIdleTimeoutMs;
+  armAttentionTimer();
   visibilityTracker = createVisibilityTracker({
     element: host,
     durationMs: command.impressionDurationMs,
+    idleTimeoutMs: command.attentionIdleTimeoutMs,
     onVisible: () => {
       if (impressionReported) {
         return;

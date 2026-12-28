@@ -17,3 +17,11 @@ export interface Wallet {
   lockedBalance: number;
   currency: string;
 }
+
+export interface RuntimeTimingConfig {
+  readonly visibilityMs: number;
+  readonly cooldownMs: number;
+  readonly rotationIntervalMs: number;
+  readonly version: string;
+  readonly cacheTtlMs: number;
+}

@@ -150,6 +150,7 @@ export type BackgroundCommand =
         impressionId: string;
       };
       impressionDurationMs: number;
+      attentionIdleTimeoutMs?: number;
       diagnostics?: readonly CommandDiagnosticEvent[];
     }
   | { type: 'DESTROY_RECOMMENDATION' };

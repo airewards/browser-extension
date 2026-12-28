@@ -164,7 +164,12 @@ describe('ImpressionService', () => {
       delay?: number,
       ...args: unknown[]
     ) => {
-      if (delay === 1_000 && typeof callback === 'function') {
+      if (
+        typeof delay === 'number' &&
+        delay >= 900 &&
+        delay <= 2_500 &&
+        typeof callback === 'function'
+      ) {
         queueMicrotask(() => callback(...args));
         return 0 as unknown as ReturnType<typeof setTimeout>;
       }
@@ -211,7 +216,7 @@ describe('ImpressionService', () => {
         conversation_id: '/c/test',
       }),
     });
-    expect(mockHeartbeat).toHaveBeenCalledTimes(6);
+    expect(mockHeartbeat).toHaveBeenCalledTimes(4);
     expect(mockComplete).toHaveBeenCalledTimes(1);
     expect(mockRegisterDevice).toHaveBeenCalledWith({
       json: {

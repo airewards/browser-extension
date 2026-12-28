@@ -3,7 +3,7 @@ import { type LandmarkRule, discoverFromLandmarks } from './discovery';
 import type { AnchorProvider } from './types';
 
 const COMPOSER_SELECTOR =
-  'textarea[aria-label="Ask Grok anything"], [role="textbox"][aria-label="Ask Grok anything"]';
+  'textarea[aria-label="Ask Grok anything"], [role="textbox"][aria-label="Ask Grok anything"], form textarea, form [contenteditable="true"], form [role="textbox"], [contenteditable="true"].ProseMirror';
 
 const RULES: readonly LandmarkRule[] = [
   { id: 'grok-below-input', selector: COMPOSER_SELECTOR, position: 'below_input', confidence: 0.8 },

@@ -60,6 +60,7 @@ describe('createVisibilityTracker', () => {
     const tracker = createVisibilityTracker({
       element: {} as Element,
       durationMs: 5_000,
+      idleTimeoutMs: 20_000,
       onVisible,
     });
 
@@ -84,6 +85,7 @@ describe('createVisibilityTracker', () => {
     createVisibilityTracker({
       element: {} as Element,
       durationMs: 5_000,
+      idleTimeoutMs: 20_000,
       onVisible,
     });
 
@@ -110,6 +112,7 @@ describe('createVisibilityTracker', () => {
     createVisibilityTracker({
       element: {} as Element,
       durationMs: 5_000,
+      idleTimeoutMs: 20_000,
       onVisible,
     });
 
@@ -155,6 +158,7 @@ describe('createVisibilityTracker', () => {
     createVisibilityTracker({
       element: {} as Element,
       durationMs: 5_000,
+      idleTimeoutMs: 20_000,
       onVisible,
     });
 

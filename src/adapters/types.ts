@@ -18,6 +18,7 @@ export const Platform = {
   CLAUDE: 'CLAUDE',
   GEMINI: 'GEMINI',
   GROK: 'GROK',
+  MUSE: 'MUSE',
   UNKNOWN: 'UNKNOWN',
 } as const;
 

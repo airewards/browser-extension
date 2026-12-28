@@ -184,18 +184,46 @@ async function trySend(
       const envelope = await response.json();
       const impressionId = envelope.data.impression_id;
       const challenge = envelope.data.challenge;
-      const heartbeatCount = Math.max(6, Math.ceil(item.durationMs / 1_000) + 1);
-      for (let sequence = 0; sequence < heartbeatCount; sequence += 1) {
-        if (sequence > 0) await new Promise((resolve) => setTimeout(resolve, 1_000));
+      const intervalMs = Math.min(
+        2_500,
+        Math.max(1_000, envelope.data.heartbeat_interval_ms ?? 2_000),
+      );
+      const targetVisibleMs = Math.max(
+        item.durationMs,
+        envelope.data.minimum_visible_ms ?? item.durationMs,
+      );
+      const maxHeartbeats = Math.max(4, Math.ceil(targetVisibleMs / intervalMs) + 1);
+      let firstVisibleAt: number | null = null;
+      let lastRequestMs = 0;
+      for (let sequence = 0; sequence < maxHeartbeats; sequence += 1) {
+        if (sequence > 0) {
+          // Pace by wall-clock interval so high Worker/DB RTT doesn't double the
+          // total viewing time, while staying safely above the 750ms server floor.
+          const sleepMs = Math.max(900, intervalMs - lastRequestMs);
+          await new Promise((resolve) => setTimeout(resolve, sleepMs));
+        }
+        const visible = item.tabId === undefined ? true : await tabCanRecord(item.tabId);
+        const reqStartedAt = Date.now();
         const heartbeat = await sdk.v2.impressions[':impressionId'].heartbeats.$post({
           param: { impressionId },
           json: {
             challenge,
             sequence,
-            visible: item.tabId === undefined ? true : await tabCanRecord(item.tabId),
+            visible,
           },
         });
+        lastRequestMs = Date.now() - reqStartedAt;
         if (heartbeat.status !== 200) throw new Error(`non_retryable:${heartbeat.status}`);
+        if (visible) {
+          firstVisibleAt ??= reqStartedAt;
+          if (sequence >= 1 && Date.now() - firstVisibleAt >= targetVisibleMs + 500) {
+            break;
+          }
+        } else {
+          // User switched away mid-challenge; stop burning heartbeats on a
+          // broken visibility segment.
+          throw new Error('non_retryable:visibility_lost');
+        }
       }
       const complete = await sdk.v2.impressions[':impressionId'].complete.$post({
         param: { impressionId },

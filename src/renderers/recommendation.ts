@@ -59,44 +59,92 @@ function buildHost(request: RenderRequest): HTMLElement {
   const shadow = host.attachShadow({ mode: 'closed' });
 
   const style = document.createElement('style');
-  // Text-only, single line, max ~22px. No background, border, shadow, image, or
-  // enclosing box that would read as a promotional block. `currentColor` at
-  // reduced opacity keeps it native and obviously secondary. One fade-in,
-  // disabled under reduced-motion.
+  // Compact, text-only highlighted pill. `currentColor` preserves native legibility
+  // on both dark and light AI chat themes while a subtle indigo accent pill and
+  // Sponsored badge make the recommendation clearly distinguishable and scannable.
   style.textContent = `
     :host { all: initial; color: inherit; }
-    .line {
+    :host {
       display: flex;
-      align-items: center;
-      gap: 0.4em;
+      justify-content: center;
+      width: 100%;
       box-sizing: border-box;
-      max-height: 22px;
-      margin: 4px 0;
-      padding: 0 4px;
+      padding: 0 8px;
+      margin: 6px 0 4px;
+    }
+    .line {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      box-sizing: border-box;
+      max-width: min(100%, 740px);
+      min-height: 28px;
+      padding: 4px 12px 4px 8px;
+      border-radius: 999px;
+      background: rgba(99, 102, 241, 0.11);
+      border: 1px solid rgba(99, 102, 241, 0.34);
       overflow: hidden;
       white-space: nowrap;
       text-overflow: ellipsis;
-      font: 12px/22px system-ui, -apple-system, sans-serif;
+      font: 12px/1.35 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       color: currentColor;
       text-decoration: none;
       cursor: pointer;
-      opacity: 0.6;
+      opacity: 0.96;
+      transition: background 150ms ease, border-color 150ms ease, transform 150ms ease;
       animation: airewards-fade-in 200ms ease-out 1;
     }
-    .label {
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      font-size: 10px;
-      opacity: 0.85;
+    .line:hover {
+      background: rgba(99, 102, 241, 0.20);
+      border-color: rgba(129, 140, 248, 0.62);
+      opacity: 1;
     }
-    .sponsor { font-weight: 600; }
-    .message { overflow: hidden; text-overflow: ellipsis; }
+    .line:focus-visible {
+      outline: 2px solid #818cf8;
+      outline-offset: 2px;
+    }
+    .label {
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(99, 102, 241, 0.22);
+      border: 1px solid rgba(129, 140, 248, 0.38);
+      color: #818cf8;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      font-size: 9.5px;
+      font-weight: 700;
+      line-height: 1.2;
+    }
+    .sponsor {
+      flex-shrink: 0;
+      font-weight: 700;
+    }
+    .message {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      opacity: 0.9;
+    }
+    .cta {
+      flex-shrink: 0;
+      font-size: 11px;
+      font-weight: 600;
+      color: #818cf8;
+      margin-left: 2px;
+      transition: transform 150ms ease;
+    }
+    .line:hover .cta {
+      transform: translate(1px, -1px);
+    }
     @keyframes airewards-fade-in {
-      from { opacity: 0; }
-      to { opacity: 0.6; }
+      from { opacity: 0; transform: translateY(2px); }
+      to { opacity: 0.96; transform: translateY(0); }
     }
     @media (prefers-reduced-motion: reduce) {
-      .line { animation: none; }
+      .line, .cta { animation: none; transition: none; }
+      .line:hover .cta { transform: none; }
     }
   `;
 
@@ -110,30 +158,34 @@ function buildHost(request: RenderRequest): HTMLElement {
   line.setAttribute('target', '_blank');
   line.setAttribute('rel', 'noopener noreferrer');
 
-  // Typography creates the hierarchy: a small uppercase "Sponsored" label, an
-  // optional sponsor name in medium weight, then the value proposition.
+  // Typography creates the hierarchy: a crisp "SPONSORED" badge pill, an
+  // optional sponsor name in bold weight, the value proposition, and a subtle
+  // external-link indicator.
   const label = document.createElement('span');
   label.className = 'label';
-  label.textContent = `${SPONSORED_LABEL} ${LABEL_DELIMITER}`;
+  label.textContent = SPONSORED_LABEL;
 
   const message = document.createElement('span');
   message.className = 'message';
 
+  const cta = document.createElement('span');
+  cta.className = 'cta';
+  cta.setAttribute('aria-hidden', 'true');
+  cta.textContent = '\u2197';
+
   // When the backend supplies a distinct sponsor name it is shown before the
-  // value proposition (`Sponsored · Brand — message`). When the sponsor is the
+  // value proposition (`SPONSORED  Brand — message ↗`). When the sponsor is the
   // generic disclosure label (no branded sponsor field in the payload yet), the
-  // sponsor span is omitted so the line reads `Sponsored · message` rather than
-  // duplicating the word. The renderer infers nothing — it only reflects the
-  // structurally-provided content.
+  // sponsor span is omitted so the pill never duplicates the word.
   if (content.sponsor && content.sponsor !== SPONSORED_LABEL) {
     const sponsor = document.createElement('span');
     sponsor.className = 'sponsor';
     sponsor.textContent = content.sponsor;
     message.textContent = `${SEPARATOR} ${clampMessage(content.message)}`;
-    line.append(label, sponsor, message);
+    line.append(label, sponsor, message, cta);
   } else {
-    message.textContent = clampMessage(content.message);
-    line.append(label, message);
+    message.textContent = `${LABEL_DELIMITER} ${clampMessage(content.message)}`;
+    line.append(label, message, cta);
   }
 
   shadow.append(style, line);

@@ -39,6 +39,8 @@ export interface BackendAdPayload {
   readonly ad_id: string;
   readonly text: string;
   readonly url: string;
+  readonly inventory_mode?: 'REWARD' | 'CHEAP';
+  readonly reward_eligible?: boolean;
 }
 
 /**
@@ -64,5 +66,7 @@ export function toRecommendation(ad: BackendAdPayload): SponsoredRecommendation 
     sponsor: SPONSORED_LABEL,
     message,
     url,
+    ...(ad.inventory_mode !== undefined ? { inventoryMode: ad.inventory_mode } : {}),
+    ...(ad.reward_eligible !== undefined ? { rewardEligible: ad.reward_eligible } : {}),
   };
 }

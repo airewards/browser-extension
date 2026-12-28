@@ -3,6 +3,7 @@ import { chatgptAnchorProvider } from './chatgpt';
 import { claudeAnchorProvider } from './claude';
 import { geminiAnchorProvider } from './gemini';
 import { grokAnchorProvider } from './grok';
+import { museAnchorProvider } from './muse';
 import { rankAnchors } from './ranking';
 import type { AnchorProvider } from './types';
 import { acceptValid, validateCandidate } from './validation';
@@ -16,6 +17,7 @@ const providers: Record<SupportedPlatform, AnchorProvider> = {
   CLAUDE: claudeAnchorProvider,
   GEMINI: geminiAnchorProvider,
   GROK: grokAnchorProvider,
+  MUSE: museAnchorProvider,
 };
 
 /**

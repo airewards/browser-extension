@@ -246,6 +246,7 @@ describe('build-time manifest origins', () => {
       '*://*.claude.ai/*',
       '*://*.gemini.google.com/*',
       '*://*.grok.com/*',
+      '*://*.muse.ai/*',
       'https://api.airewards.dev/*',
       'https://app.airewards.dev/*',
     ]);
@@ -262,6 +263,7 @@ describe('build-time manifest origins', () => {
       '*://*.claude.ai/*',
       '*://*.gemini.google.com/*',
       '*://*.grok.com/*',
+      '*://*.muse.ai/*',
       'https://dashboard.example.com/*',
     ]);
   });
@@ -309,6 +311,7 @@ describe('build-time manifest origins', () => {
       '*://*.claude.ai/*',
       '*://*.gemini.google.com/*',
       '*://*.grok.com/*',
+      '*://*.muse.ai/*',
     ]);
     expect(manifest.content_scripts[1]?.matches).toEqual([
       'https://app.airewards.dev/*',
@@ -382,6 +385,7 @@ describe('partial build with no configured backend origin (CF-6)', () => {
       '*://*.claude.ai/*',
       '*://*.gemini.google.com/*',
       '*://*.grok.com/*',
+      '*://*.muse.ai/*',
     ]);
   });
 
@@ -406,6 +410,7 @@ describe('partial build with no configured backend origin (CF-6)', () => {
       '*://*.claude.ai/*',
       '*://*.gemini.google.com/*',
       '*://*.grok.com/*',
+      '*://*.muse.ai/*',
     ]);
   });
 
@@ -438,6 +443,7 @@ describe('partial build with no configured backend origin (CF-6)', () => {
             '*://*.claude.ai/*',
             '*://*.gemini.google.com/*',
             '*://*.grok.com/*',
+            '*://*.muse.ai/*',
           ],
         }),
       }),

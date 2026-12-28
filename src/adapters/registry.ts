@@ -2,6 +2,7 @@ import { chatgptAdapter } from './chatgpt';
 import { claudeAdapter } from './claude';
 import { geminiAdapter } from './gemini';
 import { grokAdapter } from './grok';
+import { museAdapter } from './muse';
 import { type PageLocation, Platform, type PlatformAdapter } from './types';
 
 /**
@@ -13,6 +14,7 @@ export const adapters: readonly PlatformAdapter[] = [
   claudeAdapter,
   geminiAdapter,
   grokAdapter,
+  museAdapter,
 ];
 
 /**

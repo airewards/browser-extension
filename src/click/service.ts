@@ -8,6 +8,7 @@ export interface BuildTrackingLinkInput {
   readonly adId: string;
   readonly destinationUrl: string;
   readonly provider: SupportedPlatform;
+  readonly trackingSignature?: string;
 }
 
 export interface TrackingLink {
@@ -32,7 +33,12 @@ function fallbackUuid(): string {
 
 export function createClickService({ apiBaseUrl }: ClickServiceOptions): ClickService {
   return {
-    buildTrackingLink({ adId, destinationUrl, provider }: BuildTrackingLinkInput): TrackingLink {
+    buildTrackingLink({
+      adId,
+      destinationUrl,
+      provider,
+      trackingSignature,
+    }: BuildTrackingLinkInput): TrackingLink {
       const destination = new URL(destinationUrl);
       if (destination.protocol !== 'https:') {
         throw new Error('Destination URL must use HTTPS');
@@ -49,6 +55,9 @@ export function createClickService({ apiBaseUrl }: ClickServiceOptions): ClickSe
       url.searchParams.set('platform', provider.toLowerCase() as Lowercase<typeof provider>);
       url.searchParams.set('destination', destination.toString());
       url.searchParams.set('timestamp', new Date().toISOString());
+      if (trackingSignature) {
+        url.searchParams.set('sig', trackingSignature);
+      }
 
       return { href: url.toString(), impressionId, clickId };
     },

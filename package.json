@@ -1,13 +1,14 @@
 {
   "name": "@airewards/browser-extension",
-  "version": "1.0.0",
+  "version": "1.0.11",
   "description": "Official Chrome, Brave, and Edge browser extension for AIRewards.",
   "scripts": {
-    "build": "NODE_ENV=production node build.mjs",
+    "build": "NODE_ENV=production AIREWARDS_EXTENSION_VERSION=1.0.11 AIREWARDS_API_URL=${AIREWARDS_API_URL:-https://www.airewards.tech} AIREWARDS_WEB_APP_URL=${AIREWARDS_WEB_APP_URL:-https://www.airewards.tech} node build.mjs",
     "dev": "node build.mjs --watch",
     "package": "NODE_ENV=production node build.mjs && node package.mjs",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "package:prod": "node package-prod.mjs"
   },
   "repository": {
     "type": "git",

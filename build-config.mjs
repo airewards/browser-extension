@@ -41,6 +41,7 @@ const AI_PLATFORM_MATCH_PATTERNS = [
   '*://*.claude.ai/*',
   '*://*.gemini.google.com/*',
   '*://*.grok.com/*',
+  '*://*.muse.ai/*',
 ];
 
 /** Production dashboard domain the status bridge may also run on. */

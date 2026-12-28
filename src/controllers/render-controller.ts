@@ -49,6 +49,7 @@ export interface RenderController {
 export interface RenderControllerOptions {
   readonly onDiagnosticEvent?: (event: CommandDiagnosticEvent) => void;
   readonly getImpressionDurationMs?: () => number;
+  readonly getAttentionIdleTimeoutMs?: () => number | undefined;
 }
 
 async function sendCommandToTab(
@@ -100,11 +101,13 @@ export function createRenderController(
       );
       return false;
     }
+    const trackingSignature = provider.getTrackingSignature?.(content.id);
     const tracking = clickService
       ? clickService.buildTrackingLink({
           adId: content.id,
           destinationUrl: content.url,
           provider: placement.platform,
+          ...(trackingSignature ? { trackingSignature } : {}),
         })
       : { href: content.url, impressionId: '' };
     const commandCreated = emit(
@@ -133,7 +136,10 @@ export function createRenderController(
         href: tracking.href,
         impressionId: tracking.impressionId,
       },
-      impressionDurationMs: options.getImpressionDurationMs?.() ?? 5_000,
+      impressionDurationMs: options.getImpressionDurationMs?.() ?? 0,
+      ...(options.getAttentionIdleTimeoutMs?.() === undefined
+        ? {}
+        : { attentionIdleTimeoutMs: options.getAttentionIdleTimeoutMs?.() }),
       diagnostics: renderCommandDiagnostics,
     });
     const rendered = response?.ok === true && response.rendered;
