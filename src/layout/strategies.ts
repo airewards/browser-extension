@@ -33,10 +33,20 @@ const composerSelectors: Record<SupportedPlatform, readonly string[]> = {
     '[role="textbox"][aria-label="Ask Grok anything"]',
     '[contenteditable="true"].ProseMirror',
   ],
-  // Muse composer landmark is unverified against the live DOM; prefer the
-  // composer container (form/fieldset) so the line sits beneath the whole
-  // composer, and fall back to the editable element itself.
-  MUSE: ['form', 'fieldset', 'form [role="textbox"]', '[role="textbox"]', 'textarea'],
+  // Muse has no form/fieldset around its composer (verified live
+  // 2026-12-29): the editable is a bare textarea[placeholder="Message"]
+  // nested inside a rounded role="button" pill container. Anchoring on the
+  // textarea itself inserts the line inside the pill, overlapping the
+  // placeholder, so prefer the pill container via :has() and insert beneath
+  // the whole composer. Generic fallbacks remain for layout changes.
+  MUSE: [
+    'div[role="button"]:has(textarea[placeholder="Message"])',
+    'form',
+    'fieldset',
+    'form [role="textbox"]',
+    '[role="textbox"]',
+    'textarea',
+  ],
 };
 
 function resolveComposerSelector(

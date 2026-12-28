@@ -68,9 +68,11 @@ describe('layout strategies', () => {
     expect(request?.layout.insertion).toBe('beforebegin');
   });
 
-  it('places Muse recommendations beneath the composer form landmark', () => {
+  it('places Muse recommendations beneath the composer pill container', () => {
     const querySelector = vi.fn((selector: string) =>
-      selector === 'form' ? ({} as Element) : null,
+      selector === 'div[role="button"]:has(textarea[placeholder="Message"])'
+        ? ({} as Element)
+        : null,
     );
     const anchor: Anchor = {
       id: 'muse-below-input',
@@ -95,7 +97,9 @@ describe('layout strategies', () => {
       },
     );
 
-    expect(request?.layout.landmarkSelector).toBe('form');
+    expect(request?.layout.landmarkSelector).toBe(
+      'div[role="button"]:has(textarea[placeholder="Message"])',
+    );
     expect(request?.layout.insertion).toBe('afterend');
   });
 });
